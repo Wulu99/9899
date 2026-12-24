@@ -4589,7 +4589,234 @@ CREATE POLICY rls_audit_insert_tenant ON audit_log FOR INSERT
         pushAuditLog("匯出 SQL DDL", "匯出 PostgreSQL 16 WORM + FORCE RLS DDL");
         showToast("已匯出 PostgreSQL 16 FORCE RLS DDL", "ok");
       });
+      // ======= GitHub Issues 公開共享紀錄整合（方案 A：純新增、不更動封籤結構） =======
+      const GH_OWNER = "Wulu99";
+      const GH_REPO = "9899";
+      const GH_LABEL = "esg-record";
+      const GH_TEMPLATE = "esg-record.yml";
+      const GH_CACHE_KEY = `supplyesg_gh_cache_${GH_OWNER}_${GH_REPO}`;
+      const GH_CACHE_TTL_MS = 60 * 1000;
+      let sharedLoadedOnce = false;
+      let sharedParsedRows = [];
 
+      function parseGhIssueBody(body) {
+        const map = {};
+        if (!body) return map;
+        const sections = String(body).split(/^###\s+/m).slice(1);
+        for (const sec of sections) {
+          const lines = sec.replace(/\r\n/g, "\n").split("\n");
+          const key = (lines[0] || "").trim();
+          const val = lines.slice(1).join("\n").trim();
+          if (key && !(key in map)) {
+            map[key] = (!val || val === "_No response_") ? "-" : val;
+          }
+        }
+        return map;
+      }
+
+      function safeRedact(str) {
+        return state.redactPii ? redactSensitiveText(str) : String(str ?? "");
+      }
+
+      function renderSharedRows(issues) {
+        const tbody = $("#shared-tbody");
+        tbody.replaceChildren();
+        const valid = (Array.isArray(issues) ? issues : []).filter(it => it && !it.pull_request);
+        sharedParsedRows = [];
+
+        if (valid.length === 0) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 9;
+          td.className = "muted";
+          td.textContent = "目前尚無公開共享紀錄，歡迎執行診斷後成為第一位分享者！";
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          $("#shared-kpi-count").textContent = "0";
+          $("#shared-kpi-avg").textContent = "-";
+          $("#shared-kpi-pass").textContent = "-";
+          $("#shared-status-text").textContent = "目前共 0 筆公開紀錄。";
+          return;
+        }
+
+        let passCount = 0;
+        let passScoreSum = 0;
+        let passScoreCnt = 0;
+        const urlPrefix = `https://github.com/${GH_OWNER}/${GH_REPO}/issues/`;
+
+        valid.forEach(issue => {
+          const f = parseGhIssueBody(issue.body);
+          const dateStr = String(issue.created_at || "").slice(0, 10) || "-";
+          const industry = safeRedact(f["所屬產業"] || "-");
+          const docLabel = safeRedact(f["報告名稱或匿名代稱"] || issue.title || "-");
+          const scoreStr = String(f["加權總分"] || "-").trim();
+          const gate = String(f["領域閘門"] || "-").trim();
+          const adverse = String(f["紅牌／否定／零值項數"] || "-").trim();
+          const dims = safeRedact(f["六大構面得分摘要"] || "-");
+          const note = safeRedact(f["改善備註或匿名說明"] || "-");
+
+          if (/^PASS$/i.test(gate)) {
+            passCount++;
+            const numScore = parseFloat(scoreStr);
+            if (!Number.isNaN(numScore) && numScore >= 0 && numScore <= 100) {
+              passScoreSum += numScore;
+              passScoreCnt++;
+            }
+          }
+
+          sharedParsedRows.push([dateStr, industry, docLabel, scoreStr, gate, adverse, dims, note, `#${issue.number}`]);
+
+          const tr = document.createElement("tr");
+          [dateStr, industry, docLabel, scoreStr, gate, adverse, dims, note].forEach((val, idx) => {
+            const td = document.createElement("td");
+            if (idx === 0 || idx === 3 || idx === 5) td.className = "mono";
+            if (idx === 4) {
+              const span = document.createElement("span");
+              span.className = `badge ${/^PASS$/i.test(val) ? "badge-ok" : "badge-danger"}`;
+              span.textContent = val;
+              td.appendChild(span);
+            } else {
+              td.textContent = val;
+            }
+            tr.appendChild(td);
+          });
+
+          const srcTd = document.createElement("td");
+          if (typeof issue.html_url === "string" && issue.html_url.startsWith(urlPrefix)) {
+            const a = document.createElement("a");
+            a.href = issue.html_url;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = `#${issue.number}`;
+            srcTd.appendChild(a);
+          } else {
+            srcTd.textContent = `#${issue.number}`;
+          }
+          tr.appendChild(srcTd);
+          tbody.appendChild(tr);
+        });
+
+        $("#shared-kpi-count").textContent = String(valid.length);
+        $("#shared-kpi-avg").textContent = passScoreCnt > 0 ? (passScoreSum / passScoreCnt).toFixed(2) : "-";
+        $("#shared-kpi-pass").textContent = `${Math.round((passCount / valid.length) * 100)}%`;
+        $("#shared-status-text").textContent = `已載入 ${valid.length} 筆公開預審紀錄（${state.redactPii ? "已套用本機遮蔽" : "未套用本機遮蔽"}）。`;
+      }
+
+      async function loadSharedRecords(forceRefresh = false) {
+        sharedLoadedOnce = true;
+        if (!forceRefresh) {
+          try {
+            const cached = sessionStorage.getItem(GH_CACHE_KEY);
+            if (cached) {
+              const parsed = JSON.parse(cached);
+              if (parsed && Date.now() - parsed.savedAt < GH_CACHE_TTL_MS && Array.isArray(parsed.data)) {
+                renderSharedRows(parsed.data);
+                return;
+              }
+            }
+          } catch (_) {}
+        }
+
+        $("#shared-status-text").textContent = `正在從 GitHub（${GH_OWNER}/${GH_REPO}）讀取最新公開紀錄...`;
+        try {
+          const apiUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/issues?labels=${encodeURIComponent(GH_LABEL)}&state=open&per_page=30`;
+          const res = await fetch(apiUrl, { headers: { Accept: "application/vnd.github+json" } });
+          if (res.status === 403) {
+            $("#shared-status-text").textContent = "目前同網路讀取次數已達 GitHub 未登入上限（每小時 60 次），請稍後再試。";
+            showToast("GitHub API 暫時達到每小時 60 次讀取上限", "warn");
+            return;
+          }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!Array.isArray(data)) throw new Error("API 回傳格式非預期陣列");
+          try {
+            sessionStorage.setItem(GH_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+          } catch (_) {}
+          renderSharedRows(data);
+        } catch (err) {
+          $("#shared-status-text").textContent = `無法讀取公開紀錄（請確認網路連線且專案為 Public）：${err.message}`;
+        }
+      }
+
+      function openShareGithubModal() {
+        if (!lastResult) {
+          showToast("請先執行一次診斷，再分享摘要至 GitHub。", "warn");
+          return;
+        }
+        const rawDocLabel = ($("#input-doc-label").value || "匿名永續報告預審").trim();
+        const docLabel = safeRedact(rawDocLabel).slice(0, 80);
+        const adverseCnt = lastResult.items.filter(x => x.status === "adverse").length;
+        const gateStr = lastResult.domainPassed ? "PASS" : "攔截";
+        const applicableStr = `${lastResult.applicableCount} / 24`;
+        const dimSummary = DIMENSIONS.map(d => {
+          const val = lastResult.dimScores[d.id];
+          return `${d.id}:${val === null ? "N/A" : val.toFixed(1)}`;
+        }).join(" | ");
+
+        openModal({
+          title: "分享診斷摘要至 GitHub 公開紀錄",
+          html: `
+            <div class="callout warn" style="margin-bottom:10px;">
+              <strong>隱私保護提示</strong>
+              僅會帶出下方「分數摘要」，<strong>絕不包含原始報告全文或檔案</strong>。點擊開啟 GitHub 後，登入帳號並按綠色「Create」即完成公開記錄。
+            </div>
+            <div class="grid grid-2" style="margin-bottom:10px;gap:8px;">
+              <div><label class="field-label" for="gh-share-label">報告名稱 / 匿名代稱（可修改）</label><input type="text" id="gh-share-label" maxlength="80" value="${escapeHtml(docLabel)}"></div>
+              <div><label class="field-label">所屬產業 / 總分 / 閘門</label><input type="text" readonly value="${escapeHtml(`${lastResult.industryName}｜${lastResult.totalScore.toFixed(2)} 分｜${gateStr}`)}"></div>
+            </div>
+            <div style="margin-bottom:10px;">
+              <label class="field-label">六大構面摘要</label>
+              <input type="text" readonly class="mono" value="${escapeHtml(dimSummary)}">
+            </div>
+            <div style="margin-bottom:12px;">
+              <label class="field-label" for="gh-share-note">匿名改善備註（選填，請勿填個資或機密）</label>
+              <textarea id="gh-share-note" maxlength="400" style="min-height:80px;" placeholder="例如：已規劃於 2027 年補齊範疇三類別盤查與基準年揭露"></textarea>
+            </div>
+            <div class="flex-row">
+              <button type="button" class="btn btn-primary" id="btn-gh-open-issue">開啟 GitHub 確認並送出</button>
+            </div>
+          `
+        });
+
+        $("#btn-gh-open-issue").addEventListener("click", () => {
+          const finalLabel = safeRedact($("#gh-share-label").value.trim() || "匿名報告預審").slice(0, 80);
+          const finalNote = safeRedact($("#gh-share-note").value.trim()).slice(0, 400);
+          const params = new URLSearchParams({
+            template: GH_TEMPLATE,
+            title: `[SupplyESG] ${finalLabel} - ${lastResult.totalScore.toFixed(2)}分 (${gateStr})`,
+            industry: lastResult.industryName,
+            doc_label: finalLabel,
+            total_score: lastResult.totalScore.toFixed(2),
+            domain_gate: gateStr,
+            applicable: applicableStr,
+            adverse_count: String(adverseCnt),
+            dim_scores: dimSummary,
+            note: finalNote
+          });
+          const targetUrl = `https://github.com/${GH_OWNER}/${GH_REPO}/issues/new?${params.toString()}`;
+          window.open(targetUrl, "_blank", "noopener,noreferrer");
+          pushAuditLog("分享公開摘要", `開啟 GitHub Issue 預填：${finalLabel}｜總分=${lastResult.totalScore.toFixed(2)}`);
+          closeModal();
+          showToast("已開啟 GitHub 頁面，請按下綠色 Create 完成公開記錄", "ok");
+        });
+      }
+
+      $("#btn-share-github").addEventListener("click", openShareGithubModal);
+      $("#tab-shared").addEventListener("click", () => { if (!sharedLoadedOnce) loadSharedRecords(false); });
+      $("#shared-refresh-btn").addEventListener("click", () => loadSharedRecords(true));
+      $("#shared-export-csv").addEventListener("click", () => {
+        if (!sharedParsedRows.length) {
+          showToast("目前尚無可匯出的公開紀錄", "warn");
+          return;
+        }
+        exportCsvFromRows(
+          `SupplyESG_v5_3_GitHub公開紀錄_${Date.now()}.csv`,
+          ["提交日期","所屬產業","報告名稱或代稱","加權總分","領域閘門","紅牌數","六大構面摘要","改善備註","Issue編號"],
+          sharedParsedRows
+        );
+        pushAuditLog("匯出公開紀錄", `匯出 ${sharedParsedRows.length} 筆 GitHub 公開摘要 CSV`);
+        showToast("已匯出安全公開紀錄 CSV", "ok");
+      });
       // 初始渲染與自動自檢
       renderRedTeamButtons();
       renderDashboard();
