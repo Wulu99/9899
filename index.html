@@ -966,6 +966,53 @@
         </div>
       </div>
     </section>
+  <!-- TAB 8: SHARED RECORDS VIA GITHUB ISSUES -->
+    <section id="panel-shared" class="tab-panel" role="tabpanel" aria-labelledby="tab-shared">
+      <div class="callout warn" style="margin-bottom:14px;">
+        <strong>公開共享與氣隙邊界說明</strong>
+        本分頁僅讀取 <strong>Wulu99/9899</strong> 公開 Issues 中帶有 <span class="mono">esg-record</span> 標籤的<strong>摘要分數</strong>（未切換至此分頁前零外部連線）。診斷原檔、全文證據與本機 SHA-256 封籤工作區絕不會離開您的瀏覽器。
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">歷來訪客公開預審紀錄（GitHub Issues）</h2>
+            <p class="card-sub" id="shared-status-text">尚未載入（點擊右側按鈕，或首次切換至此分頁時自動從 GitHub 讀取）。</p>
+          </div>
+          <div class="flex-row no-print">
+            <button type="button" class="btn btn-sm" id="shared-export-csv">匯出公開紀錄 CSV（防注入+遮蔽）</button>
+            <button type="button" class="btn btn-sm btn-primary" id="shared-refresh-btn">重新整理公開紀錄</button>
+          </div>
+        </div>
+
+        <div class="grid grid-3" style="margin-bottom:14px;">
+          <div class="kpi"><div class="kpi-label">公開紀錄筆數</div><div class="kpi-val" id="shared-kpi-count">0</div><div class="kpi-sub">來源：GitHub 公開 Issues（open）</div></div>
+          <div class="kpi"><div class="kpi-label">公開平均總分</div><div class="kpi-val" id="shared-kpi-avg">-</div><div class="kpi-sub">僅統計領域閘門 PASS 紀錄</div></div>
+          <div class="kpi"><div class="kpi-label">閘門通過率</div><div class="kpi-val" id="shared-kpi-pass">-</div><div class="kpi-sub">快取 60 秒以節省 API 額度</div></div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:100px;">提交日期</th>
+                <th style="width:150px;">所屬產業</th>
+                <th style="min-width:160px;">報告名稱 / 代稱</th>
+                <th style="width:82px;">加權總分</th>
+                <th style="width:76px;">閘門</th>
+                <th style="width:80px;">紅牌數</th>
+                <th style="min-width:210px;">六大構面摘要</th>
+                <th style="min-width:150px;">備註</th>
+                <th style="width:68px;">來源</th>
+              </tr>
+            </thead>
+            <tbody id="shared-tbody">
+              <tr><td colspan="9" class="muted">尚無資料。切換至此分頁或點擊「重新整理公開紀錄」載入。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="app-footer">
