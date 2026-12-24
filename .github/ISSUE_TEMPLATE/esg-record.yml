@@ -1,35 +1,67 @@
-name: ESG 永續碳排分析紀錄
-description: 將本次計算結果公開記錄於平台，供後續來訪者參考與比較
+name: SupplyESG 永續預審紀錄
+description: 分享去識別化後的 SupplyESG v5.3 診斷分數摘要，供後續來訪者比較參考（請勿張貼報告原文或個資）
 labels: ["esg-record"]
 body:
   - type: input
     id: industry
     attributes:
-      label: 產業別或匿名代稱
-      placeholder: 例如：電子製造業、校園系館、餐飲門市
+      label: 所屬產業
+      placeholder: 例如：半導體與電子製造
     validations:
       required: true
 
   - type: input
-    id: electricity
+    id: doc_label
     attributes:
-      label: 用電量 (kWh)
-      placeholder: 請輸入純數字，例如 12000
+      label: 報告名稱或匿名代稱
+      placeholder: 例如：2026 匿名供應商 A 預審
     validations:
       required: true
 
   - type: input
-    id: co2e
+    id: total_score
     attributes:
-      label: 估算碳排放量 (kg CO2e)
-      placeholder: 由平台計算後自動帶入
+      label: 加權總分
+      placeholder: 例如：86.50
     validations:
       required: true
+
+  - type: input
+    id: domain_gate
+    attributes:
+      label: 領域閘門
+      placeholder: PASS 或 攔截
+    validations:
+      required: true
+
+  - type: input
+    id: applicable
+    attributes:
+      label: 適用指標數
+      placeholder: 例如：24 / 24
+    validations:
+      required: true
+
+  - type: input
+    id: adverse_count
+    attributes:
+      label: 紅牌／否定／零值項數
+      placeholder: 例如：0
+    validations:
+      required: true
+
+  - type: input
+    id: dim_scores
+    attributes:
+      label: 六大構面得分摘要
+      placeholder: 例如：A:92.0 | B:85.0 | C:90.0 | D:88.0 | E:94.0 | F:80.0
+    validations:
+      required: false
 
   - type: textarea
     id: note
     attributes:
-      label: 減碳措施或備註
-      placeholder: 例如：已全面更換 LED 燈具、設定空調 26 度
+      label: 改善備註或匿名說明
+      placeholder: 選填；請勿輸入姓名、Email、電話、統編或機密報價
     validations:
       required: false
