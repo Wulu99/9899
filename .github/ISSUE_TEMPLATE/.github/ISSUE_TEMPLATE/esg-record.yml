@@ -1,0 +1,35 @@
+name: ESG 永續碳排分析紀錄
+description: 將本次計算結果公開記錄於平台，供後續來訪者參考與比較
+labels: ["esg-record"]
+body:
+  - type: input
+    id: industry
+    attributes:
+      label: 產業別或匿名代稱
+      placeholder: 例如：電子製造業、校園系館、餐飲門市
+    validations:
+      required: true
+
+  - type: input
+    id: electricity
+    attributes:
+      label: 用電量 (kWh)
+      placeholder: 請輸入純數字，例如 12000
+    validations:
+      required: true
+
+  - type: input
+    id: co2e
+    attributes:
+      label: 估算碳排放量 (kg CO2e)
+      placeholder: 由平台計算後自動帶入
+    validations:
+      required: true
+
+  - type: textarea
+    id: note
+    attributes:
+      label: 減碳措施或備註
+      placeholder: 例如：已全面更換 LED 燈具、設定空調 26 度
+    validations:
+      required: false
